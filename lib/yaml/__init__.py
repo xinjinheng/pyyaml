@@ -7,6 +7,11 @@ from .nodes import *
 
 from .loader import *
 from .dumper import *
+from .validator import *
+from .sync import *
+from .converter import *
+from .security import *
+from .optimizer import *
 
 __version__ = '7.0.0.dev0'
 try:
