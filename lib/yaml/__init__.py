@@ -6,6 +6,7 @@ from .events import *
 from .nodes import *
 
 from .loader import *
+from .validator import SchemaValidator, SchemaValidationError
 from .dumper import *
 from .validator import *
 from .sync import *
