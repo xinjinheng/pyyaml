@@ -1,48 +1,13 @@
-
-.PHONY: build dist
-
-PYTHON=/usr/bin/python3
-TEST=
-PARAMETERS=
+all: build
 
 build:
-	${PYTHON} setup.py build ${PARAMETERS}
+	python -m pip install -e .
 
-buildext:
-	${PYTHON} setup.py --with-libyaml build ${PARAMETERS}
-
-force:
-	${PYTHON} setup.py build -f ${PARAMETERS}
-
-forceext:
-	${PYTHON} setup.py --with-libyaml build -f ${PARAMETERS}
-
-install:
-	${PYTHON} setup.py install ${PARAMETERS}
-
-installext:
-	${PYTHON} setup.py --with-libyaml install ${PARAMETERS}
-
-test: build
-	PYYAML_FORCE_LIBYAML=0 ${PYTHON} -I -m pytest
-
-testext: buildext
-	PYYAML_FORCE_LIBYAML=1 ${PYTHON} -I -m pytest
-
-testall:
-	${PYTHON} -m pytest
-
-dist:
-	@# No longer uploading a zip file to pypi
-	@# ${PYTHON} setup.py --with-libyaml sdist --formats=zip,gztar
-	${PYTHON} setup.py --with-libyaml sdist --formats=gztar
+test:
+	python -m pytest tests/ -v
 
 clean:
-	${PYTHON} setup.py --with-libyaml clean -a
-	rm -fr \
-	    dist/ \
-	    lib/PyYAML.egg-info/ \
-	    lib/yaml/__pycache__/ \
-	    tests/__pycache__/ \
-	    tests/legacy_tests/__pycache__/ \
-	    yaml/_yaml.c
+	rm -rf build/ dist/ PyYAML.egg-info/ __pycache__/ lib/yaml/__pycache__/
+
+install:
+	python -m pip install -e .
