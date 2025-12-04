@@ -12,9 +12,50 @@ from .error import *
 from .nodes import *
 
 import collections.abc, datetime, base64, binascii, re, sys, types
+import os
+import time
+import urllib3
+from urllib3.exceptions import (
+    NewConnectionError,
+    ConnectTimeoutError,
+    ReadTimeoutError,
+    MaxRetryError,
+    ProtocolError
+)
 
 class ConstructorError(MarkedYAMLError):
     pass
+
+# 网络相关异常处理
+class YAMLNetworkError(MarkedYAMLError):
+    """网络错误，当加载网络 YAML 文件时发生网络相关问题时触发"""
+    pass
+
+class YAMLTimeoutError(YAMLNetworkError):
+    """超时错误，当网络请求或文件读取超时时触发"""
+    pass
+
+class YAMLRecoverableError(MarkedYAMLError):
+    """可恢复错误，当解析过程中遇到可以通过重试恢复的错误时触发"""
+    pass
+
+# 全局配置
+class ErrorConfig:
+    def __init__(self):
+        # 网络配置
+        self.network_timeout = int(os.environ.get('PYYAML_NETWORK_TIMEOUT', 30))
+        self.retry_count = int(os.environ.get('PYYAML_RETRY_COUNT', 3))
+        
+        # 文件大小配置
+        self.max_file_size = int(os.environ.get('PYYAML_MAX_SIZE', 100 * 1024 * 1024))  # 100MB
+        
+        # 内存配置
+        self.memory_limit = int(os.environ.get('PYYAML_MEMORY_LIMIT', 256 * 1024 * 1024))  # 256MB
+        
+        # 日志配置
+        self.error_log_path = os.environ.get('PYYAML_ERROR_LOG_PATH', None)
+
+error_config = ErrorConfig()
 
 class BaseConstructor:
 
@@ -143,6 +184,60 @@ class BaseConstructor:
             value = self.construct_object(value_node, deep=deep)
             mapping[key] = value
         return mapping
+    
+    def _fetch_network_resource(self, url):
+        """从网络获取资源，支持超时和重试机制"""
+        http = urllib3.PoolManager(timeout=urllib3.Timeout(total=error_config.network_timeout))
+        
+        for attempt in range(error_config.retry_count):
+            try:
+                response = http.request('GET', url)
+                
+                # 检查响应状态码
+                if response.status == 200:
+                    return response.data
+                elif 500 <= response.status < 600:
+                    # 5xx 服务器错误，可重试
+                    if attempt < error_config.retry_count - 1:
+                        # 指数退避
+                        time.sleep(2 ** attempt)
+                        continue
+                    else:
+                        raise YAMLNetworkError(f"Server error {response.status} for URL: {url}")
+                else:
+                    raise YAMLNetworkError(f"HTTP error {response.status} for URL: {url}")
+                    
+            except ConnectTimeoutError:
+                if attempt < error_config.retry_count - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise YAMLTimeoutError(f"Connection timeout for URL: {url}")
+            
+            except ReadTimeoutError:
+                if attempt < error_config.retry_count - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise YAMLTimeoutError(f"Read timeout for URL: {url}")
+            
+            except NewConnectionError:
+                if attempt < error_config.retry_count - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise YAMLNetworkError(f"Failed to connect to URL: {url}")
+            
+            except ProtocolError:
+                if attempt < error_config.retry_count - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise YAMLNetworkError(f"Protocol error for URL: {url}")
+            
+            except Exception as e:
+                if attempt < error_config.retry_count - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise YAMLNetworkError(f"Error fetching URL {url}: {e}")
+        
+        raise YAMLRecoverableError(f"Failed to fetch URL {url} after {error_config.retry_count} attempts")
 
     def construct_pairs(self, node, deep=False):
         if not isinstance(node, MappingNode):

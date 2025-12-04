@@ -22,6 +22,7 @@ ConstructorError = yaml.constructor.ConstructorError
 EmitterError = yaml.emitter.EmitterError
 SerializerError = yaml.serializer.SerializerError
 RepresenterError = yaml.representer.RepresenterError
+YAMLNullPointerException = yaml.error.YAMLNullPointerException
 
 StreamStartToken = yaml.tokens.StreamStartToken
 StreamEndToken = yaml.tokens.StreamEndToken
@@ -259,6 +260,11 @@ cdef class CParser:
 
     def __init__(self, stream):
         cdef is_readable
+        
+        # 空值检查
+        if stream is None:
+            raise YAMLNullPointerException(u"Cannot parse None as YAML stream")
+            
         if yaml_parser_initialize(&self.parser) == 0:
             raise MemoryError
         self.parsed_event.type = YAML_NO_EVENT
@@ -287,6 +293,11 @@ cdef class CParser:
                 self.stream_name = u'<byte string>'
             if PyBytes_CheckExact(stream) == 0:
                 raise TypeError(u"a string or stream input is required")
+            
+            # 检查空字节流
+            if PyBytes_GET_SIZE(stream) == 0:
+                raise YAMLNullPointerException(u"Cannot parse empty YAML stream")
+                
             self.stream = stream
             yaml_parser_set_input_string(&self.parser, PyBytes_AS_Yaml_STRING(stream), PyBytes_GET_SIZE(stream))
         self.current_token = None
@@ -357,6 +368,10 @@ cdef class CParser:
         return token_object
 
     cdef object _token_to_object(self, yaml_token_t *token):
+        # 空指针检查
+        if token is NULL:
+            raise YAMLNullPointerException(u"Null token pointer in _token_to_object")
+            
         start_mark = Mark(self.stream_name,
                 token.start_mark.index,
                 token.start_mark.line,

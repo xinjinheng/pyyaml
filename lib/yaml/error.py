@@ -1,5 +1,5 @@
 
-__all__ = ['Mark', 'YAMLError', 'MarkedYAMLError']
+__all__ = ['Mark', 'YAMLError', 'MarkedYAMLError', 'YAMLNullPointerException', 'YAMLNetworkError', 'YAMLTimeoutError', 'YAMLRecoverableError', 'YAMLSizeError']
 
 class Mark:
 
@@ -72,4 +72,24 @@ class MarkedYAMLError(YAMLError):
         if self.note is not None:
             lines.append(self.note)
         return '\n'.join(lines)
+
+class YAMLNullPointerException(MarkedYAMLError):
+    """空指针异常，当解析空流、畸形数据导致内部状态异常时触发"""
+    pass
+
+class YAMLNetworkError(MarkedYAMLError):
+    """网络错误，当加载网络 YAML 文件时发生网络相关问题时触发"""
+    pass
+
+class YAMLTimeoutError(YAMLNetworkError):
+    """超时错误，当网络请求或文件读取超时时触发"""
+    pass
+
+class YAMLRecoverableError(MarkedYAMLError):
+    """可恢复错误，当解析过程中遇到可以通过重试恢复的错误时触发"""
+    pass
+
+class YAMLSizeError(MarkedYAMLError):
+    """大小错误，当文件大小或内存使用超过限制时触发"""
+    pass
 

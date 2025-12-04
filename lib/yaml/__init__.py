@@ -16,6 +16,46 @@ except ImportError:
     __with_libyaml__ = False
 
 import io
+import os
+
+# 全局错误处理配置
+class ErrorConfig:
+    """
+    全局错误处理配置类，支持通过环境变量覆盖默认值。
+    
+    配置项：
+    - network_timeout: 网络请求超时时间（秒），默认30秒
+    - retry_count: 最大重试次数，默认3次
+    - max_file_size: 最大文件大小限制（字节），默认100MB
+    - memory_limit: 内存使用限制（字节），默认256MB
+    - error_log_path: 错误日志文件路径，默认None（不记录到文件）
+    """
+    def __init__(self):
+        # 网络配置
+        self.network_timeout = int(os.environ.get('PYYAML_NETWORK_TIMEOUT', '30'))
+        self.retry_count = int(os.environ.get('PYYAML_RETRY_COUNT', '3'))
+        
+        # 文件大小限制（默认100MB）
+        self.max_file_size = int(os.environ.get('PYYAML_MAX_SIZE', str(100 * 1024 * 1024)))
+        
+        # 内存限制（默认256MB）
+        self.memory_limit = int(os.environ.get('PYYAML_MEMORY_LIMIT', str(256 * 1024 * 1024)))
+        
+        # 错误日志路径
+        self.error_log_path = os.environ.get('PYYAML_ERROR_LOG_PATH')
+    
+    def update(self, **kwargs):
+        """更新配置项"""
+        for key, value in kwargs.items():
+            if hasattr(self, key):
+                setattr(self, key, value)
+    
+    def reset(self):
+        """重置为默认配置"""
+        self.__init__()
+
+# 创建全局配置实例
+error_config = ErrorConfig()
 
 #------------------------------------------------------------------------------
 # XXX "Warnings control" is now deprecated. Leaving in the API function to not
