@@ -10,8 +10,120 @@ __all__ = [
 
 from .error import *
 from .nodes import *
+from . import error_config
 
 import collections.abc, datetime, base64, binascii, re, sys, types
+import urllib3
+import time
+import math
+import os
+
+# Initialize urllib3 pool manager
+http = urllib3.PoolManager()
+
+
+def load_yaml_from_url(url, timeout=None, retry_count=None):
+    """Load YAML from a URL with timeout and retry mechanism."""
+    if timeout is None:
+        timeout = error_config.network_timeout
+    
+    if retry_count is None:
+        retry_count = error_config.retry_count
+    
+    # Validate URL
+    if not url.startswith(('http://', 'https://')):
+        raise YAMLNetworkError(f"Invalid URL scheme: {url}", url=url)
+    
+    # Exponential backoff parameters
+    base_delay = 1  # seconds
+    max_delay = 10  # seconds
+    
+    for attempt in range(retry_count + 1):
+        try:
+            # Make the request
+            response = http.request(
+                'GET',
+                url,
+                timeout=timeout,
+                retries=False  # We handle retries manually
+            )
+            
+            # Check response status
+            if response.status == 200:
+                # Check content length
+                content_length = response.headers.get('Content-Length')
+                if content_length:
+                    try:
+                        content_length = int(content_length)
+                        if content_length > error_config.max_file_size:
+                            raise YAMLSizeError(
+                                f"Content length exceeds maximum allowed size",
+                                actual_size=content_length,
+                                max_size=error_config.max_file_size
+                            )
+                    except ValueError:
+                        pass
+                
+                # Return the content
+                return response.data.decode('utf-8')
+            elif response.status >= 500:
+                # Server error, retry
+                if attempt < retry_count:
+                    delay = min(base_delay * (2 ** attempt), max_delay)
+                    time.sleep(delay)
+                    continue
+                else:
+                    raise YAMLNetworkError(
+                        f"Server error: {response.status}",
+                        url=url,
+                        retry_count=retry_count
+                    )
+            else:
+                # Client error, don't retry
+                raise YAMLNetworkError(
+                    f"HTTP error: {response.status}",
+                    url=url
+                )
+                
+        except urllib3.exceptions.TimeoutError:
+            if attempt < retry_count:
+                delay = min(base_delay * (2 ** attempt), max_delay)
+                time.sleep(delay)
+                continue
+            else:
+                raise YAMLTimeoutError(
+                    f"Request timed out after {timeout} seconds",
+                    url=url,
+                    retry_count=retry_count
+                )
+        except urllib3.exceptions.ConnectionError as e:
+            if attempt < retry_count:
+                delay = min(base_delay * (2 ** attempt), max_delay)
+                time.sleep(delay)
+                continue
+            else:
+                raise YAMLNetworkError(
+                    f"Connection error: {str(e)}",
+                    url=url,
+                    retry_count=retry_count
+                )
+        except urllib3.exceptions.HTTPError as e:
+            raise YAMLNetworkError(
+                f"HTTP error: {str(e)}",
+                url=url
+            )
+        except Exception as e:
+            raise YAMLNetworkError(
+                f"Unexpected error: {str(e)}",
+                url=url
+            )
+    
+    # This should never be reached
+    raise YAMLNetworkError(
+        f"Failed to load YAML from URL after {retry_count} retries",
+        url=url,
+        retry_count=retry_count
+    )
 
 class ConstructorError(MarkedYAMLError):
     pass
@@ -176,6 +288,37 @@ class SafeConstructor(BaseConstructor):
                 if key_node.tag == 'tag:yaml.org,2002:value':
                     return self.construct_scalar(value_node)
         return super().construct_scalar(node)
+
+
+class FullConstructor(SafeConstructor):
+    """FullConstructor with URL loading support."""
+    
+    def __init__(self):
+        super().__init__()
+        # Add URL constructor
+        self.yaml_constructors['!url'] = self.construct_url
+    
+    def construct_url(self, node):
+        """Construct YAML from a URL."""
+        url = self.construct_scalar(node)
+        return load_yaml_from_url(url)
+
+
+# Add URL constructor to FullConstructor
+FullConstructor.add_constructor(
+    'tag:yaml.org,2002:url',
+    lambda self, node: load_yaml_from_url(self.construct_scalar(node))
+)
+
+# Add URL constructor to Constructor for backwards compatibility
+class Constructor(FullConstructor):
+    """Constructor with URL loading support."""
+    pass
+
+
+class UnsafeConstructor(Constructor):
+    """UnsafeConstructor with URL loading support."""
+    pass
 
     def flatten_mapping(self, node):
         merge = []
