@@ -1,5 +1,5 @@
 
-__all__ = ['Mark', 'YAMLError', 'MarkedYAMLError']
+__all__ = ['Mark', 'YAMLError', 'MarkedYAMLError', 'YAMLNullPointerException', 'YAMLNetworkError', 'YAMLTimeoutError', 'YAMLRecoverableError', 'YAMLSizeError']
 
 class Mark:
 
@@ -72,4 +72,54 @@ class MarkedYAMLError(YAMLError):
         if self.note is not None:
             lines.append(self.note)
         return '\n'.join(lines)
+
+class YAMLNullPointerException(MarkedYAMLError):
+    """Raised when a null pointer is encountered during YAML parsing"""
+    pass
+
+class YAMLNetworkError(YAMLError):
+    """Raised when a network error occurs during YAML loading"""
+    def __init__(self, message, url=None, retry_count=None):
+        self.message = message
+        self.url = url
+        self.retry_count = retry_count
+        super().__init__()
+
+    def __str__(self):
+        parts = [self.message]
+        if self.url:
+            parts.append(f"URL: {self.url}")
+        if self.retry_count is not None:
+            parts.append(f"Retry count: {self.retry_count}")
+        return '\n'.join(parts)
+
+class YAMLTimeoutError(YAMLNetworkError):
+    """Raised when a timeout occurs during YAML loading"""
+    pass
+
+class YAMLRecoverableError(YAMLError):
+    """Raised when a recoverable error occurs during YAML parsing"""
+    def __init__(self, message, retryable=True):
+        self.message = message
+        self.retryable = retryable
+        super().__init__()
+
+    def __str__(self):
+        return f"{self.message} (retryable: {self.retryable})"
+
+class YAMLSizeError(YAMLError):
+    """Raised when a YAML file exceeds the maximum allowed size"""
+    def __init__(self, message, actual_size=None, max_size=None):
+        self.message = message
+        self.actual_size = actual_size
+        self.max_size = max_size
+        super().__init__()
+
+    def __str__(self):
+        parts = [self.message]
+        if self.actual_size is not None:
+            parts.append(f"Actual size: {self.actual_size}")
+        if self.max_size is not None:
+            parts.append(f"Max size: {self.max_size}")
+        return '\n'.join(parts)
 

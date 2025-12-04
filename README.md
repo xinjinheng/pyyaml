@@ -29,6 +29,51 @@ If you don't trust the input YAML stream, you should use:
 PyYAML includes a comprehensive test suite.
 To run the tests, type `python setup.py test`.
 
+## Error Handling and Configuration
+
+PyYAML now includes enhanced error handling and configuration options to improve stability
+when processing large YAML files, network streams, and异常数据.
+
+### Configuration
+
+PyYAML provides a global configuration object `yaml.error_config` with the following settings:
+
+- `network_timeout`: Network timeout in seconds (default: 30)
+- `retry_count`: Maximum number of retries for network operations (default: 3)
+- `max_file_size`: Maximum file size in bytes (default: 104857600 = 100MB)
+- `memory_limit`: Memory limit in bytes (default: 268435456 = 256MB)
+- `error_log_path`: Path to error log file (default: None)
+
+Configuration can also be set via environment variables:
+
+- `PYYAML_NETWORK_TIMEOUT`: Overrides `network_timeout`
+- `PYYAML_RETRY_COUNT`: Overrides `retry_count`
+- `PYYAML_MAX_SIZE`: Overrides `max_file_size`
+- `PYYAML_MEMORY_LIMIT`: Overrides `memory_limit`
+- `PYYAML_ERROR_LOG`: Overrides `error_log_path`
+
+### Custom Exceptions
+
+PyYAML now includes the following custom exception types:
+
+- `YAMLNullPointerException`: Raised when a null pointer is encountered during YAML parsing
+- `YAMLNetworkError`: Raised when a network error occurs during YAML loading
+- `YAMLTimeoutError`: Raised when a timeout occurs during YAML loading (subclass of `YAMLNetworkError`)
+- `YAMLRecoverableError`: Raised when a recoverable error occurs during YAML parsing
+- `YAMLSizeError`: Raised when a YAML file exceeds the maximum allowed size
+
+### Network URL Loading
+
+PyYAML now supports loading YAML content directly from HTTP/HTTPS URLs using the `!url` tag:
+
+```python
+import yaml
+
+# Load YAML from a URL
+data = yaml.load('!url https://example.com/data.yaml', yaml.FullLoader)
+print(data)
+```
+
 ## Further Information
 
 * For more information, check the

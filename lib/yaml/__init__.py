@@ -8,7 +8,26 @@ from .nodes import *
 from .loader import *
 from .dumper import *
 
+import os
+
 __version__ = '7.0.0.dev0'
+
+class ErrorConfig:
+    """Global error configuration for PyYAML"""
+    def __init__(self):
+        # Network timeout in seconds
+        self.network_timeout = int(os.getenv('PYYAML_NETWORK_TIMEOUT', '30'))
+        # Maximum number of retries
+        self.retry_count = int(os.getenv('PYYAML_RETRY_COUNT', '3'))
+        # Maximum file size in bytes (default 100MB)
+        self.max_file_size = int(os.getenv('PYYAML_MAX_SIZE', '104857600'))
+        # Memory limit in bytes (default 256MB)
+        self.memory_limit = int(os.getenv('PYYAML_MEMORY_LIMIT', '268435456'))
+        # Error log path
+        self.error_log_path = os.getenv('PYYAML_ERROR_LOG', None)
+
+# Global error configuration instance
+error_config = ErrorConfig()
 try:
     from .cyaml import *
     __with_libyaml__ = True
@@ -76,6 +95,16 @@ def load(stream, Loader):
     Parse the first YAML document in a stream
     and produce the corresponding Python object.
     """
+    # Check file size if stream is a file-like object
+    if hasattr(stream, 'fileno'):
+        import os
+        file_size = os.fstat(stream.fileno()).st_size
+        if file_size > error_config.max_file_size:
+            raise YAMLSizeError(
+                f"File size ({file_size} bytes) exceeds maximum limit ({error_config.max_file_size} bytes)",
+                actual_size=file_size,
+                max_size=error_config.max_file_size
+            )
     loader = Loader(stream)
     try:
         return loader.get_single_data()
@@ -87,6 +116,16 @@ def load_all(stream, Loader):
     Parse all YAML documents in a stream
     and produce corresponding Python objects.
     """
+    # Check file size if stream is a file-like object
+    if hasattr(stream, 'fileno'):
+        import os
+        file_size = os.fstat(stream.fileno()).st_size
+        if file_size > error_config.max_file_size:
+            raise YAMLSizeError(
+                f"File size ({file_size} bytes) exceeds maximum limit ({error_config.max_file_size} bytes)",
+                actual_size=file_size,
+                max_size=error_config.max_file_size
+            )
     loader = Loader(stream)
     try:
         while loader.check_data():

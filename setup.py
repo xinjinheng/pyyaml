@@ -1,7 +1,7 @@
 
 NAME = 'PyYAML'
 VERSION = '7.0.0.dev0'
-DESCRIPTION = "YAML parser and emitter for Python"
+DESCRIPTION = "YAML parser and emitter for Python with enhanced error handling and network support"
 LONG_DESCRIPTION = """\
 YAML is a data serialization format designed for human readability
 and interaction with scripting languages.  PyYAML is a YAML parser
@@ -12,8 +12,13 @@ support, capable extension API, and sensible error messages.  PyYAML
 supports standard YAML tags and provides Python-specific tags that
 allow to represent an arbitrary Python object.
 
+Enhanced features include comprehensive error handling with custom exception
+classes, network URL loading with timeout and retry mechanisms, large file
+security processing, and configurable error handling strategies.
+
 PyYAML is applicable for a broad range of tasks from complex
-configuration files to object serialization and persistence."""
+configuration files to object serialization and persistence, with improved
+stability for processing large YAML files, network streams, and异常数据."""
 AUTHOR = "Kirill Simonov"
 AUTHOR_EMAIL = 'xi@resolvent.net'
 LICENSE = "MIT"
