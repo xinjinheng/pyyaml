@@ -12,11 +12,69 @@ from .error import *
 from .nodes import *
 
 import collections.abc, datetime, base64, binascii, re, sys, types
+import time
+import urllib3
+from urllib3.exceptions import (HTTPError, ConnectionError, TimeoutError,
+                                NewConnectionError, MaxRetryError)
+
+# 初始化urllib3连接池
+http = urllib3.PoolManager()
 
 class ConstructorError(MarkedYAMLError):
     pass
 
 class BaseConstructor:
+    
+    def construct_yaml_url(self, node):
+        """构造函数：从HTTP/HTTPS URL加载YAML内容"""
+        from .__init__ import error_config
+        from .loader import FullLoader
+        
+        url = self.construct_scalar(node)
+        
+        # 检查URL格式
+        if not (url.startswith('http://') or url.startswith('https://')):
+            raise ConstructorError(None, None, f"Invalid URL format: {url}", node.start_mark)
+        
+        retry_count = 0
+        max_retries = error_config.retry_count
+        timeout = error_config.network_timeout
+        
+        while retry_count <= max_retries:
+            try:
+                # 发送HTTP请求
+                response = http.request('GET', url, timeout=timeout)
+                
+                # 检查响应状态码
+                if response.status >= 200 and response.status < 300:
+                    # 读取响应内容
+                    yaml_content = response.data.decode('utf-8')
+                    
+                    # 解析YAML内容
+                    from .__init__ import load
+                    return load(yaml_content, Loader=FullLoader)
+                elif response.status >= 500:
+                    # 5xx服务器错误，可重试
+                    raise YAMLNetworkError(f"Server error: {response.status}", url=url, retry_count=retry_count)
+                else:
+                    # 其他状态码，不可重试
+                    raise YAMLNetworkError(f"HTTP error: {response.status}", url=url)
+                    
+            except (TimeoutError, NewConnectionError, ConnectionError) as e:
+                # 连接超时或连接错误，可重试
+                retry_count += 1
+                if retry_count > max_retries:
+                    raise YAMLTimeoutError(f"Connection timeout after {max_retries} retries: {str(e)}", url=url)
+                
+                # 指数退避
+                backoff = 2 ** retry_count
+                time.sleep(backoff)
+                
+            except HTTPError as e:
+                # HTTP错误
+                raise YAMLNetworkError(f"HTTP error: {str(e)}", url=url)
+            
+        raise YAMLNetworkError(f"Failed to load YAML from URL after {max_retries} retries: {url}")
 
     yaml_constructors = {}
     yaml_multi_constructors = {}
@@ -479,6 +537,11 @@ SafeConstructor.add_constructor(
 SafeConstructor.add_constructor(None,
         SafeConstructor.construct_undefined)
 
+# 注册URL构造函数
+SafeConstructor.add_constructor(
+        'tag:yaml.org,2002:url',
+        SafeConstructor.construct_yaml_url)
+
 class FullConstructor(SafeConstructor):
     # 'extend' is blacklisted because it is used by
     # construct_python_object_apply to add `listitems` to a newly generate
@@ -706,8 +769,13 @@ FullConstructor.add_constructor(
     'tag:yaml.org,2002:python/dict',
     FullConstructor.construct_yaml_map)
 
+# 注册URL构造函数
+FullConstructor.add_constructor(
+        'tag:yaml.org,2002:url',
+        FullConstructor.construct_yaml_url)
+
 FullConstructor.add_multi_constructor(
-    'tag:yaml.org,2002:python/name:',
+    'tag:yaml.org,2002:python/name:,'}]}}}
     FullConstructor.construct_python_name)
 
 class UnsafeConstructor(FullConstructor):
