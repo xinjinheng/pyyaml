@@ -1,5 +1,5 @@
 
-__all__ = ['Mark', 'YAMLError', 'MarkedYAMLError']
+__all__ = ['Mark', 'YAMLError', 'MarkedYAMLError', 'YAMLNullPointerException', 'YAMLNetworkError', 'YAMLTimeoutError', 'YAMLRecoverableError', 'YAMLSizeError']
 
 class Mark:
 
@@ -72,4 +72,55 @@ class MarkedYAMLError(YAMLError):
         if self.note is not None:
             lines.append(self.note)
         return '\n'.join(lines)
+
+
+class YAMLNullPointerException(MarkedYAMLError):
+    """Raised when a null pointer or None value is encountered during parsing."""
+    pass
+
+
+class YAMLNetworkError(YAMLError):
+    """Raised when a network-related error occurs during YAML loading."""
+    
+    def __init__(self, message, url=None, retry_count=None):
+        super().__init__()
+        self.message = message
+        self.url = url
+        self.retry_count = retry_count
+    
+    def __str__(self):
+        parts = [self.message]
+        if self.url:
+            parts.append(f"URL: {self.url}")
+        if self.retry_count is not None:
+            parts.append(f"Retry count: {self.retry_count}")
+        return '\n'.join(parts)
+
+
+class YAMLTimeoutError(YAMLNetworkError):
+    """Raised when a network request times out."""
+    pass
+
+
+class YAMLRecoverableError(YAMLError):
+    """Raised when a recoverable error occurs during parsing."""
+    pass
+
+
+class YAMLSizeError(YAMLError):
+    """Raised when a file or data exceeds size limits."""
+    
+    def __init__(self, message, actual_size=None, max_size=None):
+        super().__init__()
+        self.message = message
+        self.actual_size = actual_size
+        self.max_size = max_size
+    
+    def __str__(self):
+        parts = [self.message]
+        if self.actual_size is not None:
+            parts.append(f"Actual size: {self.actual_size}")
+        if self.max_size is not None:
+            parts.append(f"Max size: {self.max_size}")
+        return '\n'.join(parts)
 
